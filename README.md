@@ -210,10 +210,16 @@ interface GigabitEthernet0/0.50
 ```
 ip access-list extended BLOCK_GUESTS
  deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255
+ deny ip 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255
  deny ip 192.168.30.0 0.0.0.255 192.168.50.0 0.0.0.255
  permit ip any any
 exit
 ```
+
+> ⚠️ **Reihenfolge ist entscheidend.** Ein nachträglich eingefügtes `deny`
+> landet am Ende der Liste — also **nach** dem `permit ip any any` — und wird
+> nie erreicht. Deshalb wurde die ACL bei der Erweiterung vollständig neu
+> aufgebaut (siehe [Verifikation](#8-verifikation-und-testprotokoll)).
 
 ### Schritt 6 — ACL anwenden
 
@@ -245,13 +251,14 @@ Vollständige Auszüge:
 
 ## 7. ACL-Konzept und Verkehrsmatrix
 
-Die ACL `BLOCK_GUESTS` enthält zwei `deny`-Regeln und eine `permit`-Regel:
+Die ACL `BLOCK_GUESTS` enthält drei `deny`-Regeln und eine `permit`-Regel:
 
 | Reihenfolge | Regel | Wirkung |
 |---|---|---|
 | 1 | `deny ip 192.168.30.0/24 → 192.168.10.0/24` | Gäste ≠ Management |
-| 2 | `deny ip 192.168.30.0/24 → 192.168.50.0/24` | Gäste ≠ Server |
-| 3 | `permit ip any any` | alles andere erlaubt |
+| 2 | `deny ip 192.168.30.0/24 → 192.168.20.0/24` | Gäste ≠ Mitarbeiter |
+| 3 | `deny ip 192.168.30.0/24 → 192.168.50.0/24` | Gäste ≠ Server |
+| 4 | `permit ip any any` | alles andere erlaubt |
 
 **Verkehrsmatrix (Soll-Zustand):**
 
@@ -259,14 +266,14 @@ Die ACL `BLOCK_GUESTS` enthält zwei `deny`-Regeln und eine `permit`-Regel:
 |---|---|---|---|---|
 | **Management** | — | ✅ | ✅ | ✅ |
 | **Employees** | ✅ | — | ✅ | ✅ |
-| **Guests** | ❌ blockiert | ⚠️ erlaubt | — | ❌ blockiert |
+| **Guests** | ❌ blockiert | ❌ blockiert | — | ❌ blockiert |
 | **Servers** | ✅ | ✅ | ✅ | — |
 
-> ⚠️ **Bekannte Lücke:** Der Verkehr von Gästen zu Mitarbeitern
-> (`192.168.30.0/24 → 192.168.20.0/24`) wird von der ACL **nicht** blockiert,
-> weil keine entsprechende `deny`-Regel existiert. Für eine vollständige
-> Gäste-Isolation wäre eine dritte Regel nötig (siehe
-> [Erweiterungsmöglichkeiten](#11-erweiterungsmöglichkeiten)).
+> ✅ **Lücke geschlossen:** In der ersten Version fehlte die Regel
+> `Guests → Employees`. Gäste konnten damit die Arbeitsplätze der Mitarbeiter
+> erreichen. Die Regel wurde ergänzt und die ACL neu aufgebaut, damit sie
+> **vor** dem `permit` steht. Der Erfolg ist in
+> [Test 3](#test-3--gast--mitarbeiter-muss-blockiert-sein) nachgewiesen.
 
 ---
 
@@ -302,6 +309,30 @@ ping 192.168.50.10
 Das erste Paket geht durch ARP-Auflösung verloren, danach ist die Verbindung
 stabil. **TTL = 127** bestätigt genau einen Hop (Router).
 
+### Test 3 — Gast → Mitarbeiter (muss blockiert sein)
+
+Nach dem Ergänzen der Regel `Guests → Employees` wurde die Gegenprobe gemacht.
+Von PC2 (`192.168.30.10`) zu PC1 (`192.168.20.10`):
+
+```
+ping 192.168.20.10
+```
+
+![Gast zu Mitarbeiter blockiert](images/Guest_Employee_ACL_Block_Verification.png)
+
+*Abbildung 6: 4 von 4 Paketen verworfen — die neue Regel wirkt*
+
+Auch hier antwortet der **Router** mit `Destination host unreachable`. Das
+beweist, dass das Paket geroutet und anschließend von der ACL verworfen wurde.
+
+### Test 4 — Regression: Mitarbeiter → Server
+
+Damit die Änderung keine erlaubte Verbindung blockiert, wurde Test 2 wiederholt:
+
+![Regressionstest nach ACL-Änderung](images/Authorized_VLAN_Access_Regression.png)
+
+*Abbildung 7: unverändert 3 von 4 Antworten, TTL = 127, < 1 ms*
+
 ### Testprotokoll
 
 | # | Testfall | Erwartet | Ergebnis | Status |
@@ -310,11 +341,12 @@ stabil. **TTL = 127** bestätigt genau einen Hop (Router).
 | T2 | PC1 (Employee) → Server0 | erlaubt | 3/4, 0–12 ms, TTL 127 | ✅ bestanden |
 | T3 | Inter-VLAN-Routing aktiv | Subinterfaces up | Gi0/0.10–.50 up | ✅ bestanden |
 | T4 | VLAN-Zuordnung am Switch | Ports korrekt | Fa0/1→10, Fa0/2→20, Fa0/3→30, Fa0/10→50 | ✅ bestanden |
+| T5 | PC2 (Guest) → PC1 (Employee) | blockiert | 4/4 verloren, „Destination host unreachable“ | ✅ bestanden |
+| T6 | Regression: PC1 → Server0 | erlaubt | 3/4, < 1 ms, TTL 127 | ✅ bestanden |
 
-**Nächste Schritte (noch nicht getestet):**
+**Noch nicht getestet:**
 
 - PC2 (Guest) → PC0 (Management) — sollte blockiert sein
-- PC2 (Guest) → PC1 (Employee) — derzeit **erlaubt** (siehe Lücke oben)
 - PC0 (Management) → Server0 — sollte erlaubt sein
 
 ---
@@ -348,7 +380,6 @@ stabil. **TTL = 127** bestätigt genau einen Hop (Router).
 
 | Punkt | Bewertung |
 |---|---|
-| Gäste → Mitarbeiter | **nicht** blockiert (Lücke in der ACL) |
 | ACL ist zustandslos | keine stateful Inspection |
 | Kein Logging | blockierte Pakete werden nicht protokolliert |
 | Kein Schutz gegen VLAN-Hopping | Trunk ohne `native vlan`-Härtung |
@@ -359,7 +390,9 @@ stabil. **TTL = 127** bestätigt genau einen Hop (Router).
 
 ## 11. Erweiterungsmöglichkeiten
 
-### ACL vervollständigen
+### Gäste vollständig isolieren (umgesetzt)
+
+Die ACL blockiert inzwischen **alle** internen Netze für Gäste:
 
 ```
 ip access-list extended BLOCK_GUESTS
@@ -368,6 +401,9 @@ ip access-list extended BLOCK_GUESTS
  deny ip 192.168.30.0 0.0.0.255 192.168.50.0 0.0.0.255
  permit ip any any
 ```
+
+**Nächste Ausbaustufe:** Gäste nur ins Internet lassen, alle internen Netze
+pauschal sperren.
 
 ### Trunk-Härtung
 
@@ -393,9 +429,15 @@ interface GigabitEthernet0/1
 
 ## 12. Fazit und Reflexion
 
-Die Segmentierung funktioniert: Gäste erreichen weder Management noch Server,
-Mitarbeiter haben vollen Zugriff. Das Routing zwischen vier VLANs läuft über
-ein einziges physisches Interface.
+Die Segmentierung funktioniert: Gäste erreichen weder Management, Mitarbeiter
+noch Server. Mitarbeiter haben vollen Zugriff. Das Routing zwischen vier VLANs
+läuft über ein einziges physisches Interface.
+
+> **Wichtigster Lernerfolg:** Die erste Version war *fast* fertig — eine einzige
+> fehlende `deny`-Regel öffnete jedoch eine Lücke zwischen Gästen und
+> Mitarbeitern. Erst der systematische Test **jeder** Richtung hat sie sichtbar
+> gemacht. Genau deshalb gehört zu einer ACL ein Testprotokoll und nicht nur
+> eine Konfiguration.
 
 **Fachlich gelernt:**
 
@@ -412,8 +454,8 @@ ein einziges physisches Interface.
 - Jede Anforderung mit einem Test belegen
 - Eigene Lösungen kritisch prüfen statt nur „läuft ja“ zu sagen
 
-**Verbesserungspotenzial:** dritte `deny`-Regel, Trunk-Härtung, Port-Security,
-Logging, Layer-3-Switch.
+**Verbesserungspotenzial:** Trunk-Härtung, Port-Security, Logging,
+Layer-3-Switch.
 
 ---
 
@@ -428,8 +470,10 @@ Logging, Layer-3-Switch.
 | `images/VLAN_InterVLAN_Routing_Topology.png` | Topologie |
 | `images/Switch_VLAN_and_Trunk_Configuration.png` | Switch-Konfiguration |
 | `images/Router_InterVLAN_and_ACL_Configuration.png` | Router- und ACL-Konfiguration |
-| `images/Guest_VLAN_ACL_Block_Verification.png` | Nachweis: Gast blockiert |
-| `images/Authorized_VLAN_Access_Success.png` | Nachweis: Mitarbeiter erlaubt |
+| `images/Guest_VLAN_ACL_Block_Verification.png` | Nachweis: Gast → Server blockiert |
+| `images/Authorized_VLAN_Access_Success.png` | Nachweis: Mitarbeiter → Server erlaubt |
+| `images/Guest_Employee_ACL_Block_Verification.png` | Nachweis: Gast → Mitarbeiter blockiert (Lücke geschlossen) |
+| `images/Authorized_VLAN_Access_Regression.png` | Regressionstest: Mitarbeiter → Server weiterhin erlaubt |
 
 ---
 

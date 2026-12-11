@@ -31,11 +31,16 @@ interface GigabitEthernet0/0.50
  ip address 192.168.50.1 255.255.255.0
 
 ! --- Extended ACL --------------------------------------------
-! Gäste dürfen weder Management noch Server erreichen.
+! Gäste dürfen weder Management, Mitarbeiter noch Server erreichen.
 ! Das abschließende permit ist notwendig, da jede ACL mit
 ! einem impliziten "deny any" endet.
+!
+! WICHTIG: Die Reihenfolge ist bindend. Ein nachträglich
+! eingefügtes deny landet hinter dem permit und wird nie
+! erreicht – daher wurde die ACL vollständig neu aufgebaut.
 ip access-list extended BLOCK_GUESTS
  deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255
+ deny ip 192.168.30.0 0.0.0.255 192.168.20.0 0.0.0.255
  deny ip 192.168.30.0 0.0.0.255 192.168.50.0 0.0.0.255
  permit ip any any
 exit

@@ -37,6 +37,7 @@ Malware, hohe Broadcast-Last, keine Nachvollziehbarkeit.
 | A2 | Routing zwischen VLANs | Router-on-a-Stick, 802.1Q-Subinterfaces |
 | A3 | Gäste ≠ Server | Extended ACL `BLOCK_GUESTS` |
 | A4 | Gäste ≠ Management | Extended ACL `BLOCK_GUESTS` |
+| A4b | Gäste ≠ Mitarbeiter | Extended ACL `BLOCK_GUESTS` (nachträglich ergänzt) |
 | A5 | Mitarbeiter → Server erlaubt | `permit ip any any` |
 | A6 | Wirksamkeitsnachweis | Ping-Tests mit Screenshots |
 
@@ -99,9 +100,17 @@ Kurzbeschreibung:
 | T2 | PC1 (Employee) → Server0 | erlaubt | 3/4, 0–12 ms, TTL 127 | bestanden |
 | T3 | Subinterfaces aktiv | alle up | Gi0/0.10–.50 up | bestanden |
 | T4 | VLAN-Zuordnung | Ports korrekt | Fa0/1→10, Fa0/2→20, Fa0/3→30, Fa0/10→50 | bestanden |
+| T5 | PC2 (Guest) → PC1 (Employee) | blockiert | 4/4 verloren, „Destination host unreachable“ | bestanden |
+| T6 | Regression: PC1 (Employee) → Server0 | erlaubt | 3/4, < 1 ms, TTL 127 | bestanden |
 
-**Bewertung:** Die Anforderungen A1–A5 sind nachgewiesen. T2 verliert das erste
-Paket durch ARP-Auflösung; ab dem zweiten Paket ist die Verbindung stabil.
+**Bewertung:** Die Anforderungen A1–A5 sind nachgewiesen. T2 und T6 verlieren
+das erste Paket durch ARP-Auflösung; ab dem zweiten Paket ist die Verbindung
+stabil.
+
+**Nachbesserung:** Im ersten Entwurf fehlte die Regel `Guests → Employees`.
+Dadurch konnten Gäste die Arbeitsplätze der Mitarbeiter erreichen. Die Regel
+wurde ergänzt und die ACL neu aufgebaut, damit sie **vor** dem
+`permit ip any any` steht. T5 und T6 belegen die Korrektur.
 
 ## 9. Fehlersuche
 
@@ -137,7 +146,6 @@ sein.
 
 | Schwachstelle | Auswirkung | Gegenmaßnahme |
 |---|---|---|
-| Gäste → Mitarbeiter erlaubt | laterale Bewegung möglich | dritte `deny`-Regel |
 | ACL ohne Logging | keine Nachvollziehbarkeit | `log` an den Regeln |
 | Trunk ohne Härtung | VLAN-Hopping denkbar | `native vlan 999`, `nonegotiate` |
 | Keine Port-Security | fremde Geräte möglich | `switchport port-security` |
@@ -146,7 +154,7 @@ sein.
 ## 12. Fazit und Reflexion
 
 Die Segmentierung ist umgesetzt und nachgewiesen: Gäste erreichen weder
-Management noch Server, Mitarbeiter haben vollen Zugriff.
+Management, Mitarbeiter noch Server. Mitarbeiter haben vollen Zugriff.
 
 **Fachlich gelernt:**
 
@@ -162,8 +170,8 @@ Management noch Server, Mitarbeiter haben vollen Zugriff.
 - Jede Anforderung mit einem Test belegen
 - Eigene Ergebnisse kritisch hinterfragen
 
-**Verbesserungspotenzial:** dritte `deny`-Regel, Trunk-Härtung,
-Port-Security, Logging, Layer-3-Switch.
+**Verbesserungspotenzial:** Trunk-Härtung, Port-Security, Logging,
+Layer-3-Switch.
 
 ## 13. Quellen
 
