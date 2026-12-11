@@ -245,7 +245,9 @@ Vollständige Auszüge:
 
 ![Router-Konfiguration](images/Router_InterVLAN_and_ACL_Configuration.png)
 
-*Abbildung 3: Subinterfaces und ACL `BLOCK_GUESTS` auf Router0*
+*Abbildung 3: Subinterfaces und ACL `BLOCK_GUESTS` auf Router0 (Erststand mit
+zwei Regeln; die finale Fassung mit drei Regeln steht in
+`configs/Router0-running-config.txt`)*
 
 ---
 
