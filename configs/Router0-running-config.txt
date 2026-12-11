@@ -1,0 +1,51 @@
+! =============================================================
+! Router0 — Router-on-a-Stick und Extended ACL
+! Enterprise LAN Segmentation & ACL Security
+! =============================================================
+
+hostname Router0
+
+! --- Physisches Interface ------------------------------------
+interface GigabitEthernet0/0
+ no shutdown
+
+! --- Subinterfaces (Router-on-a-Stick) -----------------------
+interface GigabitEthernet0/0.10
+ description VLAN 10 Management
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+!
+interface GigabitEthernet0/0.20
+ description VLAN 20 Employees
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0
+!
+interface GigabitEthernet0/0.30
+ description VLAN 30 Guests
+ encapsulation dot1Q 30
+ ip address 192.168.30.1 255.255.255.0
+!
+interface GigabitEthernet0/0.50
+ description VLAN 50 Servers
+ encapsulation dot1Q 50
+ ip address 192.168.50.1 255.255.255.0
+
+! --- Extended ACL --------------------------------------------
+! Gäste dürfen weder Management noch Server erreichen.
+! Das abschließende permit ist notwendig, da jede ACL mit
+! einem impliziten "deny any" endet.
+ip access-list extended BLOCK_GUESTS
+ deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255
+ deny ip 192.168.30.0 0.0.0.255 192.168.50.0 0.0.0.255
+ permit ip any any
+exit
+
+! --- ACL anwenden (eingehend am Gäste-Subinterface) ----------
+interface GigabitEthernet0/0.30
+ ip access-group BLOCK_GUESTS in
+
+! --- Prüfkommandos -------------------------------------------
+! show ip interface brief
+! show ip route
+! show ip access-lists BLOCK_GUESTS
+! show running-config interface GigabitEthernet0/0.30

@@ -1,0 +1,43 @@
+! =============================================================
+! Switch0 — VLAN-Segmentierung und 802.1Q-Trunk
+! Enterprise LAN Segmentation & ACL Security
+! =============================================================
+
+hostname Switch0
+
+! --- VLANs anlegen -------------------------------------------
+vlan 10
+ name Management
+vlan 20
+ name Employees
+vlan 30
+ name Guests
+vlan 50
+ name Servers
+exit
+
+! --- Access-Ports --------------------------------------------
+interface FastEthernet0/1
+ switchport mode access
+ switchport access vlan 10
+!
+interface FastEthernet0/2
+ switchport mode access
+ switchport access vlan 20
+!
+interface FastEthernet0/3
+ switchport mode access
+ switchport access vlan 30
+!
+interface FastEthernet0/10
+ switchport mode access
+ switchport access vlan 50
+
+! --- Trunk zum Router ----------------------------------------
+interface GigabitEthernet0/1
+ switchport mode trunk
+
+! --- Prüfkommandos -------------------------------------------
+! show vlan brief
+! show interfaces trunk
+! show interfaces switchport
